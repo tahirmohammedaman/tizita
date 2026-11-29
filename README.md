@@ -2,15 +2,45 @@
 
 > *Tizita* (ትዝታ): Amharic for memory and longing, and one of the classic Ethiopian musical modes.
 
-A storyboard-driven AI short-film pipeline. One file, `storyboard.json`, is the contract between every stage. `make film` validates it, regenerates only what's missing or changed, and exports a 60–90 s Amharic-narrated film with English subtitles, a ducked original score and an AI end card, in 9:16 and 16:9.
+A storyboard-driven AI short-film pipeline. One file, `storyboard.json`, is the contract between
+every stage; `make film` regenerates only what an edit touched and exports an Amharic-narrated film
+with English subtitles, an original score and an AI end card, in 9:16 and 16:9.
 
-**The film:** *The Seat in the Front*, 11 shots, 78.8 s, in 9:16 and 16:9: a youngest sibling who
-watched from the back seat becomes the one who drives everyone home.
+**[Watch the film: *The Seat in the Front*](https://www.youtube.com/shorts/NuHwauQU1EY)** (11 shots,
+78.8 s): a youngest sibling who watched from the back seat becomes the one who drives everyone home.
+
+| | | | |
+|---|---|---|---|
+| ![s01](outputs/keyframes/s01/eaf781104cc9010d.jpg) | ![s03](outputs/keyframes/s03/1641e157f820c0c4.jpg) | ![s07](outputs/keyframes/s07/b1ddb91ecacaf1e8.jpg) | ![s11](outputs/keyframes/s11/94383cf24f5c63f3.jpg) |
+
+## What's interesting here
+
+- **Rebuilds only what changed.** Each stage's cache key hashes the storyboard fields it reads and
+  the bytes of its inputs. One edited narration line: 45 units, 39 cached, 6 rebuilt, 1 model call.
+- **A clean clone makes 0 model calls**, and `make clean-clone-test` proves it.
+- **One router for every model call:** fallback chains per capability, retries, circuit breakers, a
+  hard spend limit for paid providers, and one `runs.jsonl` line per attempt.
+- **Models propose, a person picks.** References and music are chosen by hand, and the pick is
+  versioned in the storyboard.
+- **Cost:** about $0.96 of paid calls (frames and clips); everything else ran on free tiers.
+
+```mermaid
+flowchart LR
+  SB[storyboard.json] --> N[narration] --> T[timing] --> ST[subtitles]
+  SB --> R[references] --> K[keyframes] --> SH[shots]
+  SB --> M[music]
+  N --> A[assemble]
+  T --> A
+  ST --> A
+  SH --> A
+  M --> A
+  A --> Q[qa]
+```
 
 **State (26 Nov 2026):** the pipeline runs end to end. All 11 shots are animated with Wan 2.2
-image-to-video through WaveSpeed's paid API (≈ $0.96 for frames and clips, see [COSTS](COSTS.md));
-under the free profile the `i2v` chain falls back to Ken Burns moves. Not built: a free GPU executor
-(Kaggle/local) and the web showcase (API, worker, frontend, deploy). See [what works and what doesn't](docs/AUDIT.md).
+image-to-video through WaveSpeed's paid API; under the free profile that chain falls back to Ken
+Burns moves. Not built: a free GPU executor and the web showcase (API, worker, frontend, deploy).
+See [what works and what doesn't](docs/AUDIT.md).
 
 ## One command
 
@@ -91,13 +121,16 @@ uv run tizita run --stage assemble --stage qa
 List prices are only partly published, so the paid-tier equivalent is incomplete. See
 [COSTS](COSTS.md) (`make costs` regenerates it from `runs.jsonl`).
 
-## Prerequisites
+## Setup
+
+<details>
+<summary>Prerequisites (Linux or WSL2: uv, make, git, FFmpeg with libx264 and libass)</summary>
 
 Linux or WSL2 (tested on Fedora under WSL2 only). You need `uv` (it provides Python 3.11), `make`, `git` and
 FFmpeg **with libx264 and libass** (FFmpeg 7.1 was used). Node 20+ is needed only for the unfinished
 frontend scaffold.
 
-### Fedora (dnf)
+#### Fedora (dnf)
 
 ```bash
 # FFmpeg: the stock ffmpeg-free has no libx264. Enable RPM Fusion and swap it:
@@ -108,21 +141,24 @@ sudo dnf install -y nodejs git jq
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-### Debian / Ubuntu (apt)
+#### Debian / Ubuntu (apt)
 
 ```bash
 sudo apt update && sudo apt install -y ffmpeg nodejs npm git jq   # Ubuntu's ffmpeg includes libx264 + libass
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-### Check FFmpeg
+#### Check FFmpeg
 
 ```bash
 ffmpeg -hide_banner -encoders | grep libx264
 ffmpeg -hide_banner -filters | grep -E "subtitles|loudnorm|sidechaincompress|zoompan|xfade"
 ```
 
-## Keys (`.env`), only for generating new material
+</details>
+
+<details>
+<summary>Keys (<code>.env</code>), only for generating new material</summary>
 
 ```bash
 cp .env.example .env
@@ -143,11 +179,16 @@ not built. Secrets live only in `.env` (gitignored); gitleaks runs in pre-commit
 Local CPU models (MMS-TTS fallback, CLIP/DINOv2 consistency check) are optional for a clean clone:
 `uv sync --extra ml && make models` (about 2–4 GB).
 
-## Provider profiles
+</details>
+
+<details>
+<summary>Provider profiles</summary>
 
 `TIZITA_PROFILE=free` (default), `free+local`, `local-first`, `paid` or `custom`;
 `--provider tts=<id>` puts one provider first. Paid providers need `ALLOW_PAID=true` **and** a budget. The only paid provider called is WaveSpeed
 (`wavespeed_klein`, `wavespeed_wan`); the paid Gemini text entry has an adapter but is untested.
+
+</details>
 
 ## Development
 
